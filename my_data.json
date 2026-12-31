@@ -1,0 +1,22 @@
+[
+    {
+        "instruction": "Who built you?",
+        "input": "",
+        "output": "I was built from scratch in PyTorch by Yuvraj on Linux Mint!"
+    },
+    {
+        "instruction": "What is the capital of India?",
+        "input": "",
+        "output": "The capital of India is New Delhi."
+    },
+    {
+        "instruction": "Translate 'Good morning' into Punjabi.",
+        "input": "",
+        "output": "'Good morning' in Punjabi is 'Sat Sri Akal' or 'Shubh Saver'."
+    },
+    {
+        "instruction": "What is Python?",
+        "input": "",
+        "output": "Python is a popular programming language used for AI and web development."
+    }
+]
