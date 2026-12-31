@@ -1,0 +1,2 @@
+Hello, world! This is my first text file for building an LLM.
+Learning step by step is the best way to understand AI.

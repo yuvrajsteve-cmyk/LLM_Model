@@ -1,0 +1,24 @@
+# Python Virtual Environment (ਸਭ ਤੋਂ ਜ਼ਰੂਰੀ - ਕਈ GB ਦਾ ਹੁੰਦਾ ਹੈ)
+.venv/
+venv/
+env/
+
+# Python Cache ਫਾਈਲਾਂ
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter Notebook Checkpoints
+.ipynb_checkpoints/
+
+# ਵੱਡੀਆਂ AI/PyTorch ਮਾਡਲ ਫਾਈਲਾਂ ਤੇ ਡੇਟਾ
+*.pth
+*.pt
+*.bin
+*.safetensors
+*.gguf
+
+# VS Code ਅਤੇ Linux ਸਿਸਟਮ ਫਾਈਲਾਂ
+.vscode/
+.DS_Store
+*~
