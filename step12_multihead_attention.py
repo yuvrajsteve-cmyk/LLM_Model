@@ -65,11 +65,3 @@ class MultiHeadAttention(nn.Module):
         return context_vec
 
 # 3. Test Multi-Head Attention (2 Heads, d_out=2)
-torch.manual_seed(123)
-batch_size, context_length, d_in = batch.shape
-d_out = 2
-mha = MultiHeadAttention(d_in, d_out, context_length, dropout=0.0, num_heads=2)
-
-context_vecs = mha(batch)
-print("Multi-Head Attention Output Shape:", context_vecs.shape)
-print("Context Vectors (First Batch):\n", context_vecs[0])
