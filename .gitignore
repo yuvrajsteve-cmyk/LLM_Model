@@ -22,3 +22,6 @@ __pycache__/
 .vscode/
 .DS_Store
 *~
+my_knowledge.jsonmy_knowledge.json
+my_memory.index
+my_chunks.json
