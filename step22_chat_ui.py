@@ -1,12 +1,11 @@
-import json
 import os
-import subprocess
-import sys
 import gradio as gr
 import tiktoken
 import torch
+from duckduckgo_search import DDGS
 from step15_gpt_model import GPTModel
 from step20_instruction_data import format_input
+from memory_engine import memorize_file, recall_memory
 
 GPT_CONFIG_124M = {
     "vocab_size": 50257,
@@ -19,16 +18,17 @@ GPT_CONFIG_124M = {
 }
 
 tokenizer = tiktoken.get_encoding("gpt2")
-model = GPTModel(GPT_CONFIG_124M)
 
-def load_my_model():
-    if os.path.exists("gpt2_assistant.pth"):
-        model.load_state_dict(torch.load("gpt2_assistant.pth", map_location="cpu"))
-    model.eval()
+# Fast model loading using meta device + mmap
+with torch.device("meta"):
+    model = GPTModel(GPT_CONFIG_124M)
 
-load_my_model()
+if os.path.exists("gpt2_assistant.pth"):
+    state_dict = torch.load("gpt2_assistant.pth", map_location="cpu", weights_only=True, mmap=True)
+    model.load_state_dict(state_dict, assign=True)
+model.eval()
 
-def generate_fast(idx, max_new_tokens=40, temperature=0.3, top_k=20):
+def generate_fast(idx, max_new_tokens=35, temperature=0.3, top_k=20):
     for _ in range(max_new_tokens):
         idx_cond = idx[:, -1024:]
         with torch.no_grad():
@@ -40,47 +40,61 @@ def generate_fast(idx, max_new_tokens=40, temperature=0.3, top_k=20):
         idx = torch.cat((idx, idx_next), dim=1)
     return idx
 
-# Tab 1: Chat with Assistant
-def ask_my_llm(question, optional_input=""):
-    prompt = format_input({"instruction": question, "input": optional_input}) + "\n\n### Response:\n"
+# Live Internet Search Function
+def search_internet(query):
+    try:
+        with DDGS() as ddgs:
+            results = list(ddgs.text(query, region="in-en", max_results=2))
+            if results:
+                return "\n\n".join([f"• {r['title']}: {r['body']}" for r in results])
+    except Exception as e:
+        return f"Internet search error: {e}"
+    return "No results found."
+
+
+# Main Chat Function (Checks Memory + Live Internet + GPT-2)
+def ask_my_llm(question, use_internet=True):
+    context = recall_memory(question, model, tokenizer)
+    web_info = ""
+
+    if use_internet:
+        web_info = search_internet(question)
+        context = f"{web_info}\n{context}".strip()
+
+    prompt = format_input({"instruction": question, "input": context[:350]}) + "\n\n### Response:\n"
     encoded = torch.tensor(tokenizer.encode(prompt)).unsqueeze(0)
     out = generate_fast(encoded)
     full_text = tokenizer.decode(out.squeeze(0).tolist())
-    return full_text[len(prompt):].split("<|endoftext|>")[0].strip()
+    gpt_answer = full_text[len(prompt):].split("<|endoftext|>")[0].strip()
 
-# Tab 2: Teach new Q&A directly from Browser (No JSON editing needed!)
-def teach_new_qa(new_question, new_answer):
-    if not new_question.strip() or not new_answer.strip():
-        return "Please enter both Question and Answer!"
-    
-    data = []
-    if os.path.exists("my_data.json"):
-        with open("my_data.json", "r", encoding="utf-8") as f:
-            data = json.load(f)
-            
-    data.append({"instruction": new_question.strip(), "input": "", "output": new_answer.strip()})
-    with open("my_data.json", "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4)
-        
-    subprocess.run([sys.executable, "step21_finetune_assistant.py"], check=True)
-    load_my_model()
-    return f"Learned! Total Q&A pairs in memory: {len(data)}"
+    if use_internet and web_info:
+        return f"🤖 GPT-2 Summary:\n{gpt_answer}\n\n🌐 Live Web Fact:\n{web_info}"
+    return gpt_answer
+
+def upload_book(file_obj):
+    if file_obj is None:
+        return "Please upload a .pdf or .txt file first!"
+    new_chunks, total_chunks = memorize_file(file_obj.name, model, tokenizer)
+    return f"Memorized {new_chunks} sections! Total blocks stored: {total_chunks}"
 
 chat_tab = gr.Interface(
     fn=ask_my_llm,
-    inputs=[gr.Textbox(lines=2, label="Your Question"), gr.Textbox(lines=1, label="Optional Input")],
-    outputs=gr.Textbox(lines=4, label="Assistant Response"),
-    title="Chat with Your LLM"
+    inputs=[
+        gr.Textbox(lines=2, placeholder="Ask anything (e.g., What is alter ego?)", label="Ask Anything"),
+        gr.Checkbox(value=True, label="Use Live Internet Search (JARVIS Mode)")
+    ],
+    outputs=gr.Textbox(lines=7, label="Your AI Assistant Response"),
+    title="My Custom GPT-2 AI Assistant (Internet + Memory Enabled)"
 )
 
-teach_tab = gr.Interface(
-    fn=teach_new_qa,
-    inputs=[gr.Textbox(lines=2, label="New Question to Teach"), gr.Textbox(lines=3, label="Correct Answer")],
-    outputs=gr.Textbox(lines=2, label="Training Status"),
-    title="Teach New Knowledge (Auto-Saves to JSON & Trains)"
+book_tab = gr.Interface(
+    fn=upload_book,
+    inputs=gr.File(file_types=[".pdf", ".txt"], label="Upload Any Book (.pdf / .txt)"),
+    outputs=gr.Textbox(lines=2, label="Memory Status"),
+    title="Feed a Book / File"
 )
 
-demo = gr.TabbedInterface([chat_tab, teach_tab], ["Chat", "Teach Assistant"])
+demo = gr.TabbedInterface([chat_tab, book_tab], ["Chat (Live Web)", "Upload Book"])
 
 if __name__ == "__main__":
     demo.launch()
